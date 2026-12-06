@@ -1,0 +1,17 @@
+{
+  "name": "photocopy-shop",
+  "version": "1.0.0",
+  "scripts": {
+    "server": "node --env-file=.env server.js",
+    "agent": "node --env-file=.env agent.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "pdf-lib": "^1.17.1",
+    "razorpay": "^2.9.4"
+  },
+  "optionalDependencies": {
+    "pdf-to-printer": "^5.6.0"
+  }
+}

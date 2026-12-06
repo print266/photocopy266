@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فوٹو کاپی اور پرنٹ</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14181b;--paper:#f6f8f9;--line:#c9d3d8;--cyan:#0077b6;--mag:#c2185b;--yel:#f2b705}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Noto Naskh Arabic',serif;line-height:1.9;font-size:18px}
+.bar{height:10px;background:linear-gradient(90deg,var(--cyan) 33%,var(--mag) 33% 66%,var(--yel) 66%)}
+main{max-width:440px;margin:0 auto;padding:22px 18px 40px}
+h1{margin:6px 0 0;font-size:34px;line-height:1.4}
+.sub{margin:0 0 22px;color:#4d5a61}
+label.t{display:block;margin:18px 0 6px;font-weight:700}
+input[type=file],input[type=number]{width:100%;padding:12px;border:2px solid var(--line);border-radius:6px;background:#fff;font:inherit}
+input:focus-visible,button:focus-visible,.opt input:focus-visible+span{outline:3px solid var(--cyan);outline-offset:2px}
+.row{display:flex;gap:10px}.opt{flex:1}
+.opt input{position:absolute;opacity:0}
+.opt span{display:block;text-align:center;padding:12px 8px;border:2px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+.opt input:checked+span{background:var(--ink);color:#fff;border-color:var(--ink)}
+#prices{color:#4d5a61;font-size:16px;margin-top:8px}
+button{width:100%;margin-top:24px;padding:14px;border:0;border-radius:6px;background:var(--cyan);color:#fff;font-family:inherit;font-size:20px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+#msg{margin-top:18px;font-weight:700;min-height:2em}
+</style>
+</head>
+<body>
+<div class="bar"></div>
+<main>
+  <h1>فوٹو کاپی اور پرنٹ</h1>
+  <p class="sub">فائل بھیجیں، ادائیگی کریں، پرنٹ خود نکل آئے گا۔</p>
+
+  <label class="t" for="file">PDF فائل منتخب کریں</label>
+  <input id="file" type="file" accept="application/pdf">
+
+  <label class="t" for="copies">کتنی کاپیاں</label>
+  <input id="copies" type="number" min="1" max="100" value="1" inputmode="numeric">
+
+  <label class="t">پرنٹ کی قسم</label>
+  <div class="row">
+    <label class="opt"><input type="radio" name="color" value="bw" checked><span>سیاہ و سفید</span></label>
+    <label class="opt"><input type="radio" name="color" value="color"><span>رنگین</span></label>
+  </div>
+  <div id="prices"></div>
+
+  <button id="go">رقم دیکھیں اور ادائیگی کریں</button>
+  <div id="msg" role="status"></div>
+</main>
+
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const msg = (t) => ($('#msg').textContent = t);
+
+fetch('/api/prices').then((r) => r.json()).then((p) => {
+  $('#prices').textContent = `سیاہ و سفید: ₹${p.bw} فی صفحہ — رنگین: ₹${p.color} فی صفحہ`;
+});
+
+$('#go').onclick = async () => {
+  const f = $('#file').files[0];
+  if (!f) return msg('پہلے PDF فائل منتخب کریں۔');
+  const fd = new FormData();
+  fd.append('file', f);
+  fd.append('copies', $('#copies').value);
+  fd.append('color', document.querySelector('[name=color]:checked').value);
+  $('#go').disabled = true;
+  msg('فائل چیک ہو رہی ہے…');
+  try {
+    const r = await fetch('/api/order', { method: 'POST', body: fd });
+    const o = await r.json();
+    if (!r.ok) throw new Error(o.error);
+    msg(`${o.pages} صفحات — کل رقم ₹${o.amount}`);
+    new Razorpay({
+      key: o.key, amount: o.amount * 100, currency: 'INR', order_id: o.rzOrderId, name: 'فوٹو کاپی',
+      handler: async (p) => {
+        const v = await fetch('/api/verify', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: o.id, ...p }),
+        });
+        v.ok ? track(o.id) : msg('ادائیگی کی تصدیق نہیں ہوئی۔ دکاندار سے رابطہ کریں۔');
+      },
+      modal: { ondismiss: () => ($('#go').disabled = false) },
+    }).open();
+  } catch (e) {
+    msg(e.message || 'کوئی خرابی ہوئی، دوبارہ کوشش کریں۔');
+    $('#go').disabled = false;
+  }
+};
+
+function track(id) {
+  msg('ادائیگی مکمل ✓ — پرنٹ ہو رہا ہے…');
+  const t = setInterval(async () => {
+    const s = await (await fetch('/api/status/' + id)).json();
+    if (s.status === 'printed') {
+      clearInterval(t);
+      msg('✅ آپ کا پرنٹ تیار ہے۔ کاؤنٹر سے لے لیں۔');
+      $('#go').disabled = false;
+    }
+  }, 3000);
+}
+</script>
+</body>
+</html>
